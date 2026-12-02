@@ -1,24 +1,33 @@
 # Thesis & Code Grounding Auditor（论文-代码零幻觉实物溯源审查 Skill）
 
-> **零文字文档污染 · 反 Mock/反造假 · 逐行实物背书 · 外部确定性门禁校验**
+> **只认实物，不认文档：零文字污染 · 反 Mock/反造假 · 论文逐行代码/产物溯源审查 Skill**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero%20(Stdlib%20Only)-2ea44f.svg)](#命令行快速上手)
 [![Agent Skills Standard](https://img.shields.io/badge/Agent%20Skills-SKILL.md-8A2BE2.svg)](./SKILL.md)
 
-[English](./README.md) | **简体中文**
+[双语主页 README.md](./README.md) | [English Version](./README.md#english-version) | **独立简体中文版**
 
 ---
 
-## 为什么需要这个 Skill？
+## 我们到底在解决什么痛点？
 
-当 AI 编程助手审查学位论文、科研论文或配套代码仓库时，普遍存在两类最致命的失效模式：
+无论是本科/硕博毕业论文、顶会投稿论文，还是 AI 辅助开发的科研工程，一旦把“论文 + 代码仓 + 实验结果”交给普通大模型或人工粗看，最致命、最容易在答辩/审稿/复现现场翻车的，正是下面 **四大真实痛点**：
 
-1. **文档互证幻觉（Circular Doc-to-Doc Hallucination）**：Agent 顺手读取了项目里的 `README.md`、`docs/` 设计文档、开发笔记甚至代码注释/docstring，把“设计文档里写过但代码从未实现”的功能误判为已实现。
-2. **“纸面代码 / Mock 造假”（Paperware & Mocked Code）**：仓库里确实存在同名函数或脚本，但函数其实忽略了输入参数直接 `return {"acc": 0.98}`、绘图脚本手写死数组而不读实验数据、或者核心算法躺在全仓无人导入的孤立死模块里。
+1. **痛点一：文档互证幻觉（“设计文档写了 ≠ 代码真写了”）**
+   - 项目目录里往往堆满了 `README.md`、`docs/` 设计文档、开发笔记、需求说明书、甚至过时的代码注释和 Python docstring。
+   - 普通 AI 审查论文时，会顺手去读设计文档或注释，看到里面写着“支持某算法 / 某并发优化 / 某容错机制”，就自信地把论文判为“核验通过”——**结果真正能跑的代码里压根没写，或者早就重构删掉了**。
+2. **痛点二：代码里的 Mock、硬编码与“纸面代码”（Paperware）蒙混过关**
+   - 代码仓库表面上文件齐全、测试全绿、图表精美，拆开一看却暗藏造假或半成品：评估函数忽略入参直接 `return {"acc": 0.954}`、绘图脚本不读实验 JSON 直接把论文数字手写死在数组里、核心算法躺在仓库角落无人调用（孤立“货架代码”）、生产路径混入 `unittest.mock` / `NotImplementedError` 空壳，或测试把待测核心算法本身给 mock 掉了。
+3. **痛点三：长论文大规模核验时的“走马观花”、漏行与细微错位**
+   - 一篇论文动辄 500–3,000 行、上百个数值、几十条公式和表格。直接整篇塞给大模型必然出现“中间遗忘”：漏审几十行、公式符号或边界差一点、路由/表数量差 1 个，或者润色文字时不小心把实证数字改错。
+4. **痛点四：缺少项目产出时的“脑补放行”**
+   - 当目录里只有“论文 + 代码”而没有实验产出（JSON/CSV/日志）时，普通 AI 往往脑补论文指标为真，而不是明确区分“哪些代码可证、哪些数值缺少实物产出背书”。
 
-**Thesis & Code Grounding Auditor** 面向任意包含**「论文（`.md`/`.tex`/`.docx`/`.pdf`）+ 项目代码 + 可选项目产出」**的文件夹，构建了一套**物理隔离文字文档 + AST 反 Mock 扫描 + 大规模逐行拆解审查 + 6 道大模型外部数学硬门禁**的双轨核验体系，确保论文每一行都有真实可执行代码或真实落盘产物的实物背书。
+### 本 Skill 的解法：**只认实物，不认废话**
+
+面向任意包含**「论文（`.md`/`.tex`/`.docx`/`.pdf`）+ 项目代码 + 可选项目产出」**的文件夹，构建**物理隔离文字文档 + AST 反 Mock 扫描 + 大规模逐行拆解审查 + 6 道大模型外部数学硬门禁**的双轨核验体系，确保论文每一行都有真实可执行代码或真实落盘产物的实物背书。
 
 ---
 
@@ -74,16 +83,12 @@ flowchart TD
   - `BACKED_BY_MOCK_OR_DEAD_CODE`（红灯 / 阻断）：虽有对应代码或图表，但属于 Mock、硬编码或孤立死代码
   - `MISSING_ARTIFACT_EVIDENCE`（红灯 / 严重）：论文报出具体实验数据或耗时，但目录中无任何落盘产物且未经实跑复现
 
-### 4. 可选项目产出的诚实处理策略
-- **当目录包含项目产出**（`.json`/`.jsonl`/`.csv`/`.tsv`/`.sqlite`/图片/模型资产）：逐项核对每个正文与表格数值，并回溯绘图脚本确认图表非手写死数组。
-- **当目录不含项目产出（可选缺失）**：代码架构、公式、接口、数据库表与常数依然逐行实证；凡未经产物或实跑证实的具体实验数值，一律如实标为 `MISSING_ARTIFACT_EVIDENCE`，绝不凭空放行。
-
-### 5. 大模型外部的 6 道确定性数学门禁
+### 4. 大模型外部的 6 道确定性数学门禁
 [`scripts/verify_audit_coverage.py`](./scripts/verify_audit_coverage.py) 在 LLM 之外强制校验审计结果：
 1. **100% 实质行覆盖门禁**：漏审任意一行立即报 `COVERAGE_GAP` 失败。
 2. **7 类裁决合法性门禁**：拒绝任何非法裁决标签。
 3. **零文字文档引用门禁**：引用 `README.md`、`docs/` 或论文自身立即报 `ZERO_TEXT_CONTAMINATION`。
-4. **物理存在与非注释可执行行门禁**：校验每条 `file:line` 文件存在、行号不越界，且剥离注释/docstring 后确含可执行代码（`COMMENT_OR_BLANK_CITATION` 可瞬间抓出注释行引用或行号漂移）。
+4. **物理存在与非注释可执行行门禁**：校验每条 `file:line` 文件存在、行号不越界，且剥离注释/docstring 后确含可执行代码。
 5. **Mock / 死代码自动连坐升级门禁**：若某条论断引用的代码文件在 Track 1 被标为 BLOCKER Mock/硬编码/空壳/孤立模块，验证器自动将其升级为 `BACKED_BY_MOCK_OR_DEAD_CODE`。
 6. **自动编译双引用报告与放行判定**：仅当 0 验证器错误、0 红灯、0 代码阻断时输出 `PASS`。
 
@@ -91,35 +96,16 @@ flowchart TD
 
 ## 安装方式
 
-### 方式一：Vercel Agent Skills CLI（推荐，兼容 Claude Code / Cursor / Codex 等）
 ```bash
+# Vercel Agent Skills CLI（兼容 Claude Code / Cursor / Codex 等）
 npx skills add LarryWu2004/thesis-code-grounding-auditor
-```
 
-### 方式二：Google Antigravity（项目级或全局）
-```bash
-# 项目级安装
+# Google Antigravity（项目级）
 git clone https://github.com/LarryWu2004/thesis-code-grounding-auditor.git .agents/skills/thesis-code-grounding-auditor
 
-# 或全局安装
-git clone https://github.com/LarryWu2004/thesis-code-grounding-auditor.git ~/.gemini/config/skills/thesis-code-grounding-auditor
-```
-
-### 方式三：Claude Code（手动）
-```bash
+# Claude Code（手动）
 git clone https://github.com/LarryWu2004/thesis-code-grounding-auditor.git .claude/skills/thesis-code-grounding-auditor
 ```
-
-> **环境要求**：仅需 Python **3.10+** 标准库（零第三方依赖即可运行全部脚本并解析 `.md`/`.tex`/`.docx`；仅直接审查 `.pdf` 时需安装 `pypdf` 或 `pymupdf`）。
-
----
-
-## 常用触发话术示例
-
-- “用 `thesis-code-grounding-auditor` 对我的毕业设计（论文 `paper/thesis.md` + 全仓代码 + `data/` 实验产出）做一次零幻觉、反 Mock 的逐行实物审查。”
-- “只给了论文 `.docx` 和项目源码，没有实验产出文件夹，请严格审计哪些论断有代码背书、哪些缺少实验产物。”
-- “对这篇 LaTeX 论文（`paper/main.tex`）和代码做大规模核验，禁止参考 `README.md` 和 `docs/`。”
-- “论文润色完成后，用 `diff_guard.py` 校验所有实证数字、公式和引用编号是否完好无损。”
 
 ---
 
@@ -131,7 +117,6 @@ python scripts/build_code_artifact_index.py \
   --repo /path/to/project \
   --paper /path/to/project/paper/thesis.md \
   --out audit-output/code-grounding-index.json
-# 若项目产出在独立目录，可追加：--artifacts /path/to/outputs
 
 # 2. 运行 Track 1 代码真实性与反 Mock 静态扫描
 python scripts/audit_code_authenticity.py \
@@ -140,20 +125,18 @@ python scripts/audit_code_authenticity.py \
   --out audit-output/code-authenticity-report.json \
   --md-out audit-output/code-authenticity-report.md
 
-# 3. 安全查看去注释源码（屏蔽文档、剥离注释/docstring、保留精确原行号）
+# 3. 安全查看去注释源码
 python scripts/read_stripped_code.py \
-  --repo /path/to/project \
-  --file src/solver.py --start 1 --end 120
+  --repo /path/to/project --file src/solver.py --start 1 --end 120
 
-# 4. 提取论文全行账本（支持 .md/.tex/.docx/.pdf）并自动规划并行分块
+# 4. 提取论文全行账本并切分并行分块
 python scripts/extract_thesis_lines.py \
   --paper /path/to/project/paper/thesis.md \
   --index audit-output/code-grounding-index.json \
   --out audit-output/paper-ledger.json \
-  --chunks-dir audit-output/chunks \
-  --chunk-size 50
+  --chunks-dir audit-output/chunks --chunk-size 50
 
-# 5. 运行外部确定性 6 道硬门禁并编译最终双引用报告
+# 5. 运行外部 6 道硬门禁并编译最终双引用报告
 python scripts/verify_audit_coverage.py \
   --repo /path/to/project \
   --ledger audit-output/paper-ledger.json \
@@ -164,26 +147,9 @@ python scripts/verify_audit_coverage.py \
   --out-json audit-output/final-audit-report.json \
   --out-md audit-output/final-audit-report.md
 
-# 6. 论文修改/润色后的数值与公式防篡改校验
+# 6. 论文润色后的防篡改护栏
 python scripts/diff_guard.py --before thesis_v1.md --after thesis_v2.md
 ```
-
----
-
-## 自测与实战验证
-
-### 内置对抗性投毒自测
-零依赖一键运行完整对抗测试（构造含伪造 `README.md`、硬编码返回指标、`unittest.mock` 混入生产、`NotImplementedError` 空壳、手写数组绘图脚本、孤立死模块、`.md`/`.tex`/`.docx` 论文、故意引用注释行与漏行的投毒仓库）：
-
-```bash
-python tests/test_auditor_selftest.py
-```
-
-### 真实大规模项目压测
-已在真实全栈 CAD + CP-SAT 毕业设计项目（**52,329 行可执行代码**、128 Python / 106 JS-TS / 26 SQL、24,000+ 文件 / >2.2 GB 数据资产、522 行学位论文）完成端到端实测：
-- 全仓零文本索引仅耗时 **~8 秒**；
-- Track 1 静态扫描在 5.2 万行代码中仅输出 **9 条高信噪比告警**并检出 4 处残留未用 import；
-- Track 2 完成 **147/147（100.0%）** 逐行溯源与 `validation_error_count = 0` 形式化验证，并实际捕获了一处此前人工复查未察觉的细微表述超界（论文写保留“三维源面和源边标识”，而去注释可执行 HLR 代码实际仅绑定 `source_edge_id`）。
 
 ---
 
